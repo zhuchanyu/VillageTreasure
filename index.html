@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f4ecd9"><link rel="icon" href="./compass.svg"><title>小镇寻宝记 · 泉畔村</title></head>
+<body data-mode="intro">
+<div id="world" aria-label="泉畔村三维场景"></div>
+<header class="mast"><div class="brand"><i class="compass" aria-hidden="true"></i><span>泉畔村<small>SPRINGWELL</small></span></div>
+<div class="hud stat" id="purse"><i class="coin-icon">✦</i><div><small>已收集</small><strong id="count">0 <em>/ 10</em></strong></div></div>
+<div class="right"><div class="hud stat" id="clock"><span class="time-icon">◷</span><div><small>游戏用时</small><strong id="time">00:00</strong></div></div><button class="round" id="sound" aria-label="开启音效" aria-pressed="false" title="开启音效">♫</button><button class="round hud" id="pause" aria-label="暂停" title="暂停 (Esc)">Ⅱ</button></div></header>
+<main id="cover"><div class="cover-inner"><div class="chapter"><span></span> 微缩世界冒险 <span></span></div><h1>小镇<br><span>寻宝记</span><i class="title-star">✦</i></h1>
+<p class="premise">跟着小狐狸，穿过木屋与喷泉，<br>找齐散落在村里的 <b>10 枚金币</b>。</p>
+<button class="primary" id="start" disabled>正在打开村庄…</button>
+<div class="loading" id="load-status" role="status"></div></div></main>
+<div class="map-label"><span></span> 泉畔村全景 <span></span></div>
+<footer id="guide"><div class="key-help"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd><span>或方向键移动</span></div><div class="key-help">拖动画面转视角 · 滚轮缩放</div><div class="touch-help">摇杆移动 · 单指转视角 · 双指缩放</div></footer>
+<button id="mini" class="hud" aria-pressed="false" title="切换全村总览 (M)"><strong id="view-label">全村总览</strong><canvas id="map" width="260" height="200" aria-label="金币和玩家位置"></canvas><span class="legend"><i class="map-dot"></i>你的位置 <i class="map-gold"></i>金币</span></button>
+<div id="stick" aria-label="移动摇杆"><i></i></div>
+<div id="toast" aria-live="polite"></div>
+<div id="overlay" hidden><section class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><div class="medal">✦</div><h2 id="dialog-title"></h2><p id="dialog-text"></p><button id="resume" class="primary"></button><button id="again" class="secondary">重新开始</button></section></div>
+<script type="module" src="./src/main.js"></script></body></html>
