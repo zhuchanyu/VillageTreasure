@@ -1,10 +1,6 @@
 // Horizontal coordinates are glTF X/Z. A Blender (x,y,z) becomes (x,z,-y).
 export const START = [-2.95, 7.72];
-export const COINS = [
-  [-3.43, 6.18], [-5.10, 2.40], [-3.0, -1.38], [-6.25, -3.60],
-  [-1.18, -6.87], [2.65, -3.35], [6.04, -0.35], [4.13, 3.75],
-  [0.75, 5.62], [1.82, 0.61],
-];
+export const COIN_COUNT = 10;
 export const RADIUS = .27;
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x));
 export function segmentDistance(x,z,[a,b]) {
@@ -30,9 +26,37 @@ export function walkable(map,x,z,radius=RADIUS) {
   }
   return true;
 }
+// Flood from the entrance. Extra clearance covers the distance between grid samples.
+function reachableSpawns(map) {
+  const spacing=.5, queue=[[0,0]], seen=new Set(['0,0']), points=[];
+  for(let i=0;i<queue.length;i++){
+    const [col,row]=queue[i];
+    const x=START[0]+col*spacing, z=START[1]+row*spacing;
+    if(!walkable(map,x,z,RADIUS+spacing/2))continue;
+    if(Math.hypot(x-START[0],z-START[1])>1.7 && Math.hypot(x/9.6,z/7.9)<1)points.push([x,z]);
+    for(const [dc,dr] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const next=[col+dc,row+dr],key=next.join(',');
+      if(!seen.has(key)){seen.add(key);queue.push(next);}
+    }
+  }
+  return points;
+}
+function chooseCoins(pool,previous){
+  const choices=pool.filter(p=>previous.every(q=>Math.hypot(p[0]-q[0],p[1]-q[1])>=1));
+  const coins=[];
+  while(choices.length && coins.length<COIN_COUNT){
+    const index=Math.floor(Math.random()*choices.length);
+    const point=choices[index];
+    choices[index]=choices[choices.length-1];choices.pop();
+    if(coins.every(p=>Math.hypot(p[0]-point[0],p[1]-point[1])>=1.9))coins.push(point);
+  }
+  if(coins.length!==COIN_COUNT)throw Error('地图可用的金币位置不足');
+  return coins;
+}
 export class Run {
-  constructor(map) { this.map=map; this.reset(); }
+  constructor(map) { this.map=map; this.spawns=reachableSpawns(map); this.reset(); }
   reset() {
+    this.coins=chooseCoins(this.spawns,this.coins??[]);
     [this.x,this.z]=START; this.found=new Set(); this.time=0;
   }
   step(dx,dz,dt,onCoin) {
@@ -50,7 +74,7 @@ export class Run {
         }
       }
     }
-    COINS.forEach(([x,z],i)=>{
+    this.coins.forEach(([x,z],i)=>{
       if(!this.found.has(i) && Math.hypot(x-this.x,z-this.z)<.63) {
         this.found.add(i); onCoin(i);
       }

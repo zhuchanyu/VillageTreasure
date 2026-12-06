@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {fox,token,shadowTexture} from './actors.js';
-import {COINS,ground} from './game.js';
+import {COIN_COUNT,ground} from './game.js';
 export async function village(host,url,view) {
   const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:'high-performance'});
   renderer.setClearColor(0,0);renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));
@@ -9,7 +9,9 @@ export async function village(host,url,view) {
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;
   renderer.domElement.setAttribute('aria-label','小狐狸与泉畔村');host.append(renderer.domElement);
   const scene=new T.Scene(),camera=new T.OrthographicCamera(-12,12,9,-9,.1,120);
-  const gltf=await new GLTFLoader().loadAsync(url);scene.add(gltf.scene);
+  const loader=new GLTFLoader();
+  const [gltf,foxAsset]=await Promise.all([loader.loadAsync(url),loader.loadAsync(new URL('fox.glb',url).href)]);
+  scene.add(gltf.scene);
   const mix=new T.AnimationMixer(gltf.scene);
   gltf.animations.forEach(clip=>mix.clipAction(clip).play());
   const masks=[];
@@ -29,10 +31,10 @@ export async function village(host,url,view) {
   }
   const islandShade=shade(32,24,.6);islandShade.position.set(.45,-.97,.35);
   const catchShadow=new T.Mesh(new T.PlaneGeometry(120,120),new T.ShadowMaterial({opacity:.14}));catchShadow.rotation.x=-Math.PI/2;catchShadow.position.y=-.965;catchShadow.receiveShadow=true;scene.add(catchShadow);
-  const hero=fox();scene.add(hero.root);const heroShade=shade(.86,.64,.75);
-  const coins=COINS.map(([x,z],i)=>{
-    const mesh=token();mesh.position.set(x,.65,z);mesh.rotation.y=i*.85;scene.add(mesh);
-    const contact=shade(.55,.41,.55);contact.position.set(x,ground(x,z)+.009,z);return {mesh,contact};
+  const hero=fox(foxAsset.scene);scene.add(hero.root);const heroShade=shade(.86,.64,.75);
+  const coins=Array.from({length:COIN_COUNT},()=>{
+    const mesh=token();scene.add(mesh);
+    return {mesh,contact:shade(.55,.41,.55)};
   });
   const sparks=[];
   const sparkGeo=new T.OctahedronGeometry(.067),sparkMat=new T.MeshBasicMaterial({color:0xffce57});
@@ -89,13 +91,21 @@ export async function village(host,url,view) {
       mask.materials.forEach(m=>{m.transparent=faded;m.opacity=faded?.26:1;m.depthWrite=!faded;m.needsUpdate=true;});
     }
   }
-  function reset(){for(const c of coins)c.mesh.visible=c.contact.visible=true;for(const p of sparks)scene.remove(p.mesh);sparks.length=0;wasIntro=null;facing=Math.PI;}
+  function reset(positions){
+    positions.forEach(([x,z],i)=>{
+      const {mesh,contact}=coins[i];
+      mesh.position.set(x,ground(x,z)+.61,z);
+      contact.position.set(x,ground(x,z)+.009,z);
+      mesh.visible=contact.visible=true;
+    });
+    for(const p of sparks)scene.remove(p.mesh);sparks.length=0;wasIntro=null;facing=Math.PI;
+  }
   function draw(run,intro,dt,t,vx,vz){
     mix.update(dt);const moving=Math.min(1,Math.hypot(vx,vz));phase+=dt*10.8*moving;
     if(moving>.01){const target=Math.atan2(vx,vz);facing+=Math.atan2(Math.sin(target-facing),Math.cos(target-facing))*(1-Math.exp(-dt*15));}
     hero.root.position.set(run.x,ground(run.x,run.z),run.z);hero.root.rotation.y=facing;hero.pose(phase,moving,t);
     heroShade.position.set(run.x,hero.root.position.y+.012,run.z);
-    coins.forEach(({mesh},i)=>{mesh.rotation.y=t*2.4+i*.71;mesh.position.y=ground(...COINS[i])+.61+.095*Math.sin(t*3+i);});
+    coins.forEach(({mesh},i)=>{mesh.rotation.y=t*2.4+i*.71;mesh.position.y=ground(...run.coins[i])+.61+.095*Math.sin(t*3+i);});
     for(let i=sparks.length-1;i>=0;i--){const p=sparks[i];p.life+=dt;p.mesh.position.x+=p.dx*dt;p.mesh.position.z+=p.dz*dt;p.mesh.position.y+=dt*(2.4-5*p.life);p.mesh.scale.setScalar(Math.max(0,1-p.life/.60));if(p.life>=.60){scene.remove(p.mesh);sparks.splice(i,1);}}
     frame(intro,dt,false);renderer.render(scene,camera);
   }

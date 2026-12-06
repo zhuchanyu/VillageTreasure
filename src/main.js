@@ -1,11 +1,12 @@
 import './style.css';
-import {Run,COINS,timecode} from './game.js';
+import {GameAudio} from './audio.js';
+import {Run,timecode} from './game.js';
 import {village} from './world.js';
 import {VillageView} from './view.js';
 const $=id=>document.getElementById(id);
 const assets=new URL('assets/',document.baseURI);
 const keys=new Set(),arrows=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyW','KeyA','KeyS','KeyD'];
-let world,run,mapData,mode='intro',audio=null,muted=true,stickId=null,joyX=0,joyZ=0,lastFrame=0,sceneTime=0,toastUntil=0,previousTime='',lastMap=0;
+let world,run,mapData,mode='intro',stickId=null,joyX=0,joyZ=0,lastFrame=0,sceneTime=0,toastUntil=0,previousTime='',lastMap=0;
 function announce(text){$('toast').textContent=text;$('toast').classList.add('on');toastUntil=performance.now()+850;}
 const view=new VillageView($('world'),()=>mode==='play');
 function showOverview(enabled){
@@ -14,20 +15,20 @@ function showOverview(enabled){
   $('view-label').textContent=enabled?'返回跟随':'全村总览';
 }
 $('mini').onclick=()=>{if(mode==='play')showOverview(!view.overview);};
-function note(freq,duration,delay=0){
-  if(muted||!audio)return;
-  const osc=audio.createOscillator(),volume=audio.createGain(),t=audio.currentTime+delay;
-  osc.type='sine';osc.frequency.value=freq;volume.gain.setValueAtTime(.0001,t);volume.gain.exponentialRampToValueAtTime(.12,t+.012);volume.gain.exponentialRampToValueAtTime(.0001,t+duration);
-  osc.connect(volume).connect(audio.destination);osc.start(t);osc.stop(t+duration+.01);
-}
+const sound=new GameAudio(new URL('village-waltz.wav',assets));
+function syncSound(){sound.active=!document.hidden && mode!=='paused';sound.sync();}
 $('sound').onclick=async()=>{
-  if(!audio) {const Context=window.AudioContext||window.webkitAudioContext;if(!Context)return;audio=new Context();}
-  await audio.resume();muted=!muted;$('sound').setAttribute('aria-pressed',String(!muted));
-  const label=muted?'开启音效':'关闭音效';$('sound').title=label;$('sound').setAttribute('aria-label',label);note(660,.13);
+  const button=$('sound');button.disabled=true;
+  try{
+    await sound.toggle();button.setAttribute('aria-pressed',String(sound.enabled));
+    const label=sound.enabled?'关闭音乐和音效':'开启音乐和音效';
+    button.title=label;button.setAttribute('aria-label',label);
+  }catch(error){console.error(error);announce('音乐未能播放，点击音符重试');}
+  finally{button.disabled=false;}
 };
 function clearInput(){keys.clear();if(stickId!==null&&$('stick').hasPointerCapture(stickId))$('stick').releasePointerCapture(stickId);stickId=null;joyX=joyZ=0;$('stick').firstElementChild.style.transform='';}
 function setMode(next){
-  mode=next;document.body.dataset.mode=next;clearInput();view.pointers.clear();lastFrame=performance.now();
+  mode=next;syncSound();document.body.dataset.mode=next;clearInput();view.pointers.clear();lastFrame=performance.now();
   const dialog=next==='paused'||next==='won';$('overlay').hidden=!dialog;
   if(dialog){
     const won=next==='won';
@@ -38,7 +39,7 @@ function setMode(next){
 }
 function restart(){
   view.reset();showOverview(false);
-  run.reset();world.reset();$('count').innerHTML='0 <em>/ 10</em>';$('time').textContent='00:00';previousTime='';$('toast').classList.remove('on');setMode('play');paintMap();
+  run.reset();world.reset(run.coins);$('count').innerHTML='0 <em>/ 10</em>';$('time').textContent='00:00';previousTime='';$('toast').classList.remove('on');setMode('play');paintMap();
 }
 $('start').onclick=restart;$('pause').onclick=()=>{if(mode==='play')setMode('paused');};
 $('resume').onclick=()=>mode==='won'?restart():setMode('play');$('again').onclick=restart;
@@ -49,7 +50,7 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
 function suspend(){if(mode==='play')setMode('paused');clearInput();}
-window.addEventListener('blur',suspend);document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();});
+window.addEventListener('blur',suspend);document.addEventListener('visibilitychange',()=>{if(document.hidden)suspend();syncSound();});
 const stick=$('stick');
 function stickMove(e){
   if(e.pointerId!==stickId)return;
@@ -66,11 +67,11 @@ function paintMap(){
   function dot(x,z,r,color){ctx.beginPath();ctx.arc(px(x),pz(z),r,0,2*Math.PI);ctx.fillStyle=color;ctx.fill();}
   poly(mapData.boundary,'#d8dfbe');
   for(const o of mapData.obstacles){if(o.polygon)poly(o.polygon,'#ac9573');else if(o.center)dot(...o.center,o.name==='Fountain'?9:2.8,o.name==='Fountain'?'#70aaa0':'#95aa78');}
-  COINS.forEach(([x,z],i)=>{if(!run.found.has(i)){dot(x,z,4.7,'#ab742a');dot(x,z,2.9,'#f9d36a');}});
+  run.coins.forEach(([x,z],i)=>{if(!run.found.has(i)){dot(x,z,4.7,'#ab742a');dot(x,z,2.9,'#f9d36a');}});
   dot(run.x,run.z,6.4,'#fff7e3');dot(run.x,run.z,4.5,'#a94936');
   canvas.setAttribute('aria-label','村庄地图，小狐狸位于 '+run.x.toFixed(2)+', '+run.z.toFixed(2));
 }
-function coin(i){world.pickup(i);$('count').innerHTML=run.found.size+' <em>/ 10</em>';note(740,.15);note(990,.23,.07);announce('✦  金币 +1');}
+function coin(i){world.pickup(i);$('count').innerHTML=run.found.size+' <em>/ 10</em>';sound.note(740,.15);sound.note(990,.23,.07);announce('✦  金币 +1');}
 function held(a,b){return keys.has(a)||keys.has(b)?1:0;}
 function tick(now){
   const dt=lastFrame?Math.max(0,(now-lastFrame)/1000):0;lastFrame=now;
@@ -84,7 +85,7 @@ function tick(now){
     vx=(run.x-x)/(3.5*dt||1);vz=(run.z-z)/(3.5*dt||1);
     const display=timecode(run.time);if(display!==previousTime){$('time').textContent=display;previousTime=display;}
     if(now-lastMap>70||run.found.size===10){paintMap();lastMap=now;}
-    if(run.found.size===10){setMode('won');$('toast').classList.remove('on');[659,831,988,1318].forEach((f,i)=>note(f,.32,i*.12));}
+    if(run.found.size===10){setMode('won');$('toast').classList.remove('on');[659,831,988,1318].forEach((f,i)=>sound.note(f,.32,i*.12));}
   }
   if(now>toastUntil)$('toast').classList.remove('on');
   const sceneDt=mode==='paused'||mode==='won'?0:Math.min(dt,.10);sceneTime+=sceneDt;
@@ -93,7 +94,7 @@ function tick(now){
 async function boot(){
   try{
     [world,mapData]=await Promise.all([village($('world'),new URL('village.glb',assets).href,view),fetch(new URL('map.json',assets)).then(r=>{if(!r.ok)throw Error('地图读取失败');return r.json();})]);
-    run=new Run(mapData);world.reset();world.draw(run,true,0,0,0,0);$('start').disabled=false;$('start').textContent='开始寻宝';requestAnimationFrame(tick);
+    run=new Run(mapData);world.reset(run.coins);world.draw(run,true,0,0,0,0);$('start').disabled=false;$('start').textContent='开始寻宝';requestAnimationFrame(tick);
   }catch(error){console.error(error);$('start').textContent='重新加载';$('start').disabled=false;$('start').onclick=()=>location.reload();$('load-status').textContent='村庄加载失败，请确认浏览器支持 WebGL 2 后重试。';}
 }
 boot();
